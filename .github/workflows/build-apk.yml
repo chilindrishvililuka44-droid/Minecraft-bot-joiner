@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -26,21 +27,25 @@ jobs:
       - name: Install app dependencies
         run: npm install
 
-      - name: Install the bundled Node.js project's dependencies
+      - name: Install bundled Node.js dependencies
         working-directory: www/nodejs
         run: npm install --omit=dev
 
-      - name: Generate the Android project
+      - name: Generate Android project
         run: npx cap add android
 
-      - name: Sync the Android project
+      - name: Sync Android project
         run: npx cap sync android
+
+      - name: Remove conflicting NBT sample assets
+        run: |
+          rm -rf android/app/src/main/assets/public/nodejs/node_modules/prismarine-nbt/sample
 
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.8.2'
 
-      - name: Build the debug APK
+      - name: Build debug APK
         working-directory: android
         run: gradle assembleDebug --no-daemon
 
