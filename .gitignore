@@ -1,4 +1,6 @@
 node_modules/
 www/nodejs/node_modules/
+desktop/node_modules/
+desktop/dist/
 android/
 *.log

@@ -1,0 +1,23 @@
+{
+  "name": "minecraft-bot-joiner",
+  "version": "1.0.0",
+  "description": "Join multiple Mineflayer bots to a Minecraft server you own",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js",
+    "build:exe": "pkg bot.js --targets node22-win-x64 --compress GZip --output dist/MinecraftBotJoiner.exe"
+  },
+  "pkg": {
+    "assets": ["ui.html"]
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "mineflayer": "^4.0.0"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@yao-pkg/pkg": "^6.26.3"
+  }
+}

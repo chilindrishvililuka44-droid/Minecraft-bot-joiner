@@ -149,12 +149,32 @@ function stop() {
   r.timers.forEach(clearTimeout);
   for (const e of r.bots.values()) {
     try {
-      if (e.bot) e.bot.quit();
+      if (e.bot) {
+        e.bot.quit('Stopped by Bot Joiner');
+        // quit() is a graceful TCP close (FIN) that some servers are slow to notice;
+        // destroy the raw socket too so the server drops the bot right away.
+        e.bot._client.socket.destroy();
+      }
     } catch (_) {}
   }
   run = null;
   log('Stopped. All bots disconnected.');
   pushState();
+}
+
+function sendChat(message) {
+  message = String(message || '').trim().slice(0, 256);
+  if (!message || !run) return;
+  let sent = 0;
+  for (const e of run.bots.values()) {
+    if (e.status === 'online' && e.bot) {
+      try {
+        e.bot.chat(message);
+        sent++;
+      } catch (_) {}
+    }
+  }
+  log(sent ? `Sent chat as ${sent} bot${sent > 1 ? 's' : ''}: ${message}` : 'No bots online to send chat.', sent ? 'ok' : 'warn');
 }
 
 // ---------- settings validation ----------
@@ -193,5 +213,6 @@ channel.on('start', (cfgInput) => {
 });
 
 channel.on('stop', () => stop());
+channel.on('chat', (message) => sendChat(message));
 
 log('Bot Joiner is ready.');
