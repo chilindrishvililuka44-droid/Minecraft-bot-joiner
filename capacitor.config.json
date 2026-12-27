@@ -1,0 +1,10 @@
+{
+  "appId": "com.botjoiner.app",
+  "appName": "Bot Joiner",
+  "webDir": "www",
+  "plugins": {
+    "Nodejs": {
+      "nodeDir": "nodejs"
+    }
+  }
+}

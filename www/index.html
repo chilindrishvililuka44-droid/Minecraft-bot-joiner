@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bot Joiner</title>
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#22262c; --panel:#2b3037; --well:#1c1f24; --line:#3c434c;
+  --text:#ebe7dc; --muted:#98a1ab;
+  --lamp:#ffcf6b; --lamp-hi:#fff1bd; --lamp-off:#463d30; --lamp-edge:#5a4d3b;
+  --redstone:#e5493a; --copper:#4cbba5; --focus:#8ab4ff;
+  --ui: Bahnschrift, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 var(--ui);
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+
+.app{display:block}
+.settings{background:var(--panel);border-bottom:1px solid var(--line);padding:22px 16px;display:flex;flex-direction:column;gap:18px}
+.board{padding:22px 16px;display:flex;flex-direction:column;gap:18px;min-width:0}
+
+h1{margin:0;font-size:26px;line-height:1.1;font-weight:700;letter-spacing:.01em}
+.lede{margin:6px 0 0;color:var(--muted);font-size:14px}
+
+fieldset{border:0;margin:0;padding:0;min-width:0}
+fieldset:disabled{opacity:.55}
+.group{display:flex;flex-direction:column;gap:12px;padding-top:18px;border-top:1px solid var(--line)}
+.group h2{margin:0;font-size:16px;font-weight:600}
+.field{display:flex;flex-direction:column;gap:5px}
+.field>label,.field>.lab{font-size:13px;color:var(--muted)}
+.hint{font-size:12.5px;color:var(--muted);margin:0}
+.row{display:grid;grid-template-columns:1fr 92px;gap:10px}
+
+input[type=text],input[type=number],select{
+  width:100%;height:40px;padding:0 10px;background:var(--well);border:1px solid var(--line);
+  border-radius:3px;color:var(--text);font:inherit;font-size:16px}
+input::placeholder{color:#6b7480}
+input[type=range]{width:100%;accent-color:var(--lamp);margin:0}
+.count-row{display:grid;grid-template-columns:1fr 72px;gap:12px;align-items:center}
+
+.presets{display:flex;gap:6px}
+.chip{flex:1;height:34px;background:transparent;border:1px solid var(--line);border-radius:3px;color:var(--text);font:inherit;font-size:13px;cursor:pointer}
+.chip.on{border-color:var(--lamp);color:var(--lamp)}
+
+.seg{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-radius:3px;overflow:hidden}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label{display:block;text-align:center;padding:9px 8px;font-size:14px;cursor:pointer;background:var(--well);color:var(--muted)}
+.seg input:checked+label{background:var(--lamp-off);color:var(--lamp)}
+.seg input:focus-visible+label{outline:2px solid var(--focus);outline-offset:-2px}
+
+.switch{display:grid;grid-template-columns:38px 1fr;gap:12px;align-items:start;cursor:pointer;font-size:14px}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.track{width:38px;height:22px;border-radius:11px;background:var(--well);border:1px solid var(--line);position:relative;margin-top:1px;transition:background .15s}
+.track::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .15s,background .15s}
+.switch input:checked+.track{background:var(--lamp-off);border-color:var(--lamp-edge)}
+.switch input:checked+.track::after{transform:translateX(16px);background:var(--lamp)}
+.switch input:focus-visible+.track{outline:2px solid var(--focus);outline-offset:2px}
+.switch small{display:block;color:var(--muted);font-size:12.5px}
+
+.actions{display:flex;flex-direction:column;gap:10px;padding-top:6px}
+.btn{height:50px;border:0;border-radius:4px;font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.go{background:var(--lamp);color:#2a2112}
+.stop{background:var(--redstone);color:#fff}
+.msg{min-height:20px;margin:0;color:#f07a6d;font-size:14px}
+.note{margin:0;color:var(--muted);font-size:12.5px}
+
+.summary h2{margin:0;font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.01em}
+.summary p{margin:6px 0 0;color:var(--muted)}
+
+.wall{list-style:none;margin:0;padding:14px;background:var(--well);border:1px solid var(--line);border-radius:6px;
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:7px}
+.lamp{aspect-ratio:1;border-radius:2px;display:grid;place-items:center;font:10px var(--mono);color:#7d6f5a}
+.lamp[data-s=idle],.lamp[data-s=waiting]{background:var(--lamp-off);box-shadow:inset 0 0 0 2px var(--lamp-edge)}
+.lamp[data-s=waiting]{opacity:.55}
+.lamp[data-s=online]{background:radial-gradient(circle at 50% 38%,var(--lamp-hi),var(--lamp) 62%,#e2a944);color:#5a4313;box-shadow:0 0 16px 3px rgba(255,207,107,.4)}
+.lamp[data-s=connecting],.lamp[data-s=reconnecting]{background:#26453f;box-shadow:inset 0 0 0 2px var(--copper);color:var(--copper);animation:pulse 1s ease-in-out infinite}
+.lamp[data-s=offline]{background:#3a2523;box-shadow:inset 0 0 0 2px var(--redstone);color:#e58a80}
+@keyframes pulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.lamp{animation:none!important}.track,.track::after{transition:none}}
+
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:-6px 0 0;padding:0;list-style:none;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+
+.activity{display:flex;flex-direction:column;gap:8px}
+.activity-head{display:flex;justify-content:space-between;align-items:center}
+.activity-head h3{margin:0;font-size:16px;font-weight:600}
+.link{background:none;border:0;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;text-decoration:underline}
+.log{height:220px;background:var(--well);border:1px solid var(--line);border-radius:6px;overflow:auto;padding:10px 12px;font:12.5px/1.65 var(--mono)}
+.ln{display:grid;grid-template-columns:60px 1fr;gap:8px}
+.ln time{color:#6b7480}
+.ln.ok span{color:var(--lamp)}
+.ln.warn span{color:#d9a066}
+.ln.error span{color:#f07a6d}
+.empty{color:var(--muted)}
+</style>
+</head>
+<body>
+<main class="app">
+  <aside class="settings">
+    <header>
+      <h1>Bot Joiner</h1>
+      <p class="lede">Join test bots to a Minecraft server you run.</p>
+    </header>
+
+    <fieldset id="fields" disabled>
+      <section class="group" style="border-top:0;padding-top:0">
+        <h2>Server</h2>
+        <div class="row">
+          <div class="field">
+            <label for="host">Server address</label>
+            <input type="text" id="host" placeholder="play.example.com or 192.168.1.5" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="port">Port</label>
+            <input type="number" id="port" min="1" max="65535" value="25565">
+          </div>
+        </div>
+        <div class="field">
+          <label for="version">Minecraft version</label>
+          <select id="version"><option value="">Detect automatically</option></select>
+          <p class="hint">If detection fails, pick your server's version.</p>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Bots</h2>
+        <div class="field">
+          <label for="count">How many bots</label>
+          <div class="count-row">
+            <input type="range" id="count" min="1" max="100" value="20">
+            <input type="number" id="countNum" min="1" max="100" value="20" aria-label="Number of bots">
+          </div>
+        </div>
+        <div class="field">
+          <label for="delay">Time between joins (ms)</label>
+          <input type="number" id="delay" min="100" step="100" value="1000">
+          <div class="presets" role="group" aria-label="Join speed">
+            <button type="button" class="chip" data-ms="100">Fast</button>
+            <button type="button" class="chip" data-ms="1000">Normal</button>
+            <button type="button" class="chip" data-ms="3000">Gentle</button>
+          </div>
+          <p class="hint" id="rate"></p>
+        </div>
+        <div class="field">
+          <span class="lab" id="namesLab">Usernames</span>
+          <div class="seg" role="radiogroup" aria-labelledby="namesLab">
+            <input type="radio" name="names" id="nRandom" value="random" checked><label for="nRandom">Random names</label>
+            <input type="radio" name="names" id="nPrefix" value="prefix"><label for="nPrefix">Numbered prefix</label>
+          </div>
+          <input type="text" id="prefix" value="Bot" maxlength="12" placeholder="Bot" aria-label="Name prefix" autocomplete="off" spellcheck="false" hidden>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Behavior</h2>
+        <label class="switch">
+          <input type="checkbox" id="afk" checked><span class="track"></span>
+          <span>Keep bots moving<small>Stops idle kicks by looking around and jumping.</small></span>
+        </label>
+        <label class="switch">
+          <input type="checkbox" id="reconnect" checked><span class="track"></span>
+          <span>Reconnect when dropped<small>Retries with a growing delay, up to a minute.</small></span>
+        </label>
+      </section>
+    </fieldset>
+
+    <div class="actions">
+      <p class="msg" id="msg" role="alert"></p>
+      <button type="button" class="btn go" id="toggle" disabled>Starting&hellip;</button>
+      <p class="note">The server needs online-mode=false. Use this only on servers you own or have permission to test.</p>
+    </div>
+  </aside>
+
+  <section class="board">
+    <div class="summary" aria-live="polite">
+      <h2 id="headline">Starting&hellip;</h2>
+      <p id="sub">Waiting for the Node.js runtime to start.</p>
+    </div>
+
+    <ul class="wall" id="wall" aria-label="Bots"></ul>
+    <ul class="legend">
+      <li><i style="background:var(--lamp)"></i>Online</li>
+      <li><i style="background:var(--copper)"></i>Connecting</li>
+      <li><i style="background:var(--lamp-off);box-shadow:inset 0 0 0 1px var(--lamp-edge)"></i>Waiting</li>
+      <li><i style="background:#3a2523;box-shadow:inset 0 0 0 1px var(--redstone)"></i>Disconnected</li>
+    </ul>
+
+    <section class="activity">
+      <div class="activity-head">
+        <h3>Activity</h3>
+        <button type="button" class="link" id="clear">Clear</button>
+      </div>
+      <div class="log" id="log" role="log"><div class="empty" id="empty">Nothing yet. Joins, kicks and errors show up here.</div></div>
+    </section>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const F = {
+  host: $('host'), port: $('port'), version: $('version'), count: $('count'), countNum: $('countNum'),
+  delay: $('delay'), nRandom: $('nRandom'), nPrefix: $('nPrefix'), prefix: $('prefix'),
+  afk: $('afk'), reconnect: $('reconnect'),
+};
+const KEY = 'botjoiner.v1';
+let state = { running: false, count: 0, address: '', bots: [] };
+let wantVersion = '';
+let ready = false;
+
+// ---------- settings ----------
+function read() {
+  return {
+    host: F.host.value.trim(), port: F.port.value, version: F.version.value,
+    count: F.countNum.value, delay: F.delay.value,
+    randomNames: F.nRandom.checked, prefix: F.prefix.value.trim(),
+    afk: F.afk.checked, reconnect: F.reconnect.checked,
+  };
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(read())); } catch (_) {} }
+function load() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (_) {}
+  if (s.host) F.host.value = s.host;
+  if (s.port) F.port.value = s.port;
+  if (s.count) F.count.value = F.countNum.value = s.count;
+  if (s.delay) F.delay.value = s.delay;
+  if (s.randomNames === false) F.nPrefix.checked = true;
+  if (s.prefix) F.prefix.value = s.prefix;
+  if (s.afk === false) F.afk.checked = false;
+  if (s.reconnect === false) F.reconnect.checked = false;
+  wantVersion = s.version || '';
+}
+
+function normalizeAddress() {
+  const m = F.host.value.trim().replace(/^[a-z]+:\/\//i, '').match(/^(.+):(\d{1,5})$/);
+  if (m) { F.host.value = m[1]; F.port.value = m[2]; }
+}
+
+// ---------- drawing ----------
+function drawRate() {
+  const ms = Math.max(parseInt(F.delay.value, 10) || 1000, 100);
+  const per = 1000 / ms;
+  $('rate').textContent = 'About ' + (per >= 1 ? Math.round(per * 10) / 10 : per.toFixed(1)) + (per === 1 ? ' bot' : ' bots') + ' per second.';
+  document.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', +c.dataset.ms === ms));
+}
+
+function render() {
+  if (!ready) return;
+  const n = state.running ? state.count : Math.min(Math.max(parseInt(F.countNum.value, 10) || 1, 1), 100);
+  const wall = $('wall');
+  while (wall.children.length < n) { const li = document.createElement('li'); li.className = 'lamp'; wall.appendChild(li); }
+  while (wall.children.length > n) wall.lastChild.remove();
+
+  let online = 0, offline = 0, connecting = 0;
+  for (let i = 0; i < n; i++) {
+    const b = state.bots[i];
+    const s = b ? b.status : state.running ? 'waiting' : 'idle';
+    if (b) { if (s === 'online') online++; else if (s === 'offline') offline++; else connecting++; }
+    const li = wall.children[i];
+    li.dataset.s = s;
+    li.textContent = i + 1;
+    li.title = (b ? b.name + ': ' : 'Bot ' + (i + 1) + ': ') + s;
+  }
+
+  if (state.running) {
+    $('headline').textContent = online + ' of ' + n + ' online';
+    const parts = [];
+    if (connecting) parts.push(connecting + ' connecting');
+    if (offline) parts.push(offline + ' disconnected');
+    const launching = n - state.bots.length;
+    if (launching) parts.push(launching + ' waiting to join');
+    $('sub').textContent = (parts.join(', ') || 'Every bot is in.') + '  Server: ' + state.address;
+  } else {
+    $('headline').textContent = n + (n === 1 ? ' bot ready' : ' bots ready');
+    $('sub').textContent = F.host.value.trim() ? 'Press Start bots to join ' + F.host.value.trim() + '.' : 'Enter a server address to begin.';
+  }
+
+  const b = $('toggle');
+  b.disabled = false;
+  b.textContent = state.running ? 'Stop all bots' : 'Start bots';
+  b.className = 'btn ' + (state.running ? 'stop' : 'go');
+  $('fields').disabled = state.running;
+}
+
+function addLog(e) {
+  const log = $('log');
+  const empty = $('empty'); if (empty) empty.remove();
+  const near = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const d = document.createElement('div');
+  d.className = 'ln ' + e.level;
+  const t = document.createElement('time');
+  t.textContent = new Date(e.t).toLocaleTimeString([], { hour12: false });
+  const s = document.createElement('span');
+  s.textContent = e.msg;
+  d.append(t, s);
+  log.appendChild(d);
+  while (log.children.length > 500) log.firstChild.remove();
+  if (near) log.scrollTop = log.scrollHeight;
+}
+
+// ---------- talking to the Node.js runtime ----------
+const Nodejs = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Nodejs;
+
+function send(eventName, args) {
+  if (!Nodejs) return;
+  Nodejs.send({ eventName, args: args || [] }).catch(() => {
+    $('msg').textContent = 'Lost contact with the Node.js runtime.';
+  });
+}
+
+$('toggle').addEventListener('click', () => {
+  $('msg').textContent = '';
+  if (state.running) return send('stop');
+  normalizeAddress();
+  save();
+  send('start', [read()]);
+});
+
+if (!Nodejs) {
+  $('headline').textContent = 'Can\u2019t start';
+  $('sub').textContent = 'The Node.js plugin did not load. Reinstalling the app usually fixes this.';
+} else {
+  const onMessage = (e) => {
+    const a = e.args || [];
+    if (e.eventName === 'init') {
+      const d = a[0] || {};
+      F.version.length = 1;
+      for (const v of d.versions || []) F.version.add(new Option(v, v));
+      F.version.value = (d.versions || []).includes(wantVersion) ? wantVersion : '';
+      $('log').querySelectorAll('.ln').forEach((n) => n.remove());
+      (d.logs || []).forEach(addLog);
+      state = d.state || state;
+      ready = true;
+      render();
+    } else if (e.eventName === 'log') {
+      addLog(a[0]);
+    } else if (e.eventName === 'state') {
+      state = a[0];
+      render();
+    } else if (e.eventName === 'error') {
+      $('msg').textContent = (a[0] && a[0].error) || 'Something went wrong.';
+    }
+  };
+  const sayHello = () => send('hello');
+  Nodejs.addListener('message', onMessage);
+  Nodejs.addListener('ready', sayHello);
+  Nodejs.isReady().then((r) => { if (r.ready) sayHello(); }).catch(() => {});
+}
+
+// ---------- wiring ----------
+F.count.addEventListener('input', () => { F.countNum.value = F.count.value; render(); save(); });
+F.countNum.addEventListener('input', () => {
+  const v = Math.min(Math.max(parseInt(F.countNum.value, 10) || 1, 1), 100);
+  F.count.value = v; render(); save();
+});
+F.countNum.addEventListener('change', () => { F.countNum.value = F.count.value; });
+F.delay.addEventListener('input', () => { drawRate(); save(); });
+document.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => { F.delay.value = c.dataset.ms; drawRate(); save(); }));
+for (const r of [F.nRandom, F.nPrefix]) r.addEventListener('change', () => { F.prefix.hidden = F.nRandom.checked; save(); });
+for (const el of [F.host, F.port, F.version, F.prefix, F.afk, F.reconnect]) el.addEventListener('input', () => { render(); save(); });
+$('clear').addEventListener('click', () => {
+  $('log').innerHTML = '<div class="empty" id="empty">Nothing yet. Joins, kicks and errors show up here.</div>';
+});
+
+load();
+F.prefix.hidden = F.nRandom.checked;
+drawRate();
+</script>
+</body>
+</html>

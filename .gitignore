@@ -1,0 +1,4 @@
+node_modules/
+www/nodejs/node_modules/
+android/
+*.log

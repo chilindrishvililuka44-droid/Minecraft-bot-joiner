@@ -1,0 +1,13 @@
+{
+  "name": "bot-joiner-nodejs",
+  "version": "1.0.0",
+  "private": true,
+  "main": "bot.js",
+  "scripts": {
+    "postinstall": "node prune.js"
+  },
+  "dependencies": {
+    "mineflayer": "^4.39.1",
+    "minecraft-data": "^3.120.0"
+  }
+}
