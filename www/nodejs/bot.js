@@ -105,7 +105,13 @@ function spawnBot(r, name, attempt = 0) {
     pushState();
     if (cfg.afk) afk = startAfk(bot);
   });
-  bot.on('kicked', (reason) => log(`${name} was kicked: ${kickText(reason)}`, 'warn'));
+  bot.on('kicked', (reason) => {
+    const text = kickText(reason);
+    // mineflayer can fire 'kicked' a second time with an empty reason on the same disconnect,
+    // so only ever set this true, never let a later empty kick clear it.
+    entry.throttled = entry.throttled || /throttl/i.test(text); // server's own IP-reconnect limiter, not a real ban
+    log(`${name} was kicked: ${text}`, 'warn');
+  });
   bot.on('error', (err) => log(`${name}: ${err.message}`, 'error'));
   bot.on('end', (reason) => {
     clearInterval(afk);
@@ -118,7 +124,11 @@ function spawnBot(r, name, attempt = 0) {
     }
     entry.status = 'reconnecting';
     pushState();
-    const wait = Math.min(cfg.delay * 2 ** attempt, 60000); // backoff, capped at 60s
+    // A throttle kick means the server wants a longer gap before it'll accept this IP again;
+    // retrying at the normal delay just gets kicked again, so raise the floor to Spigot's default throttle window.
+    const base = entry.throttled ? Math.max(cfg.delay, 4500) : cfg.delay;
+    entry.throttled = false;
+    const wait = Math.min(base * 2 ** attempt, 60000); // backoff, capped at 60s
     r.timers.push(setTimeout(() => spawnBot(r, name, attempt + 1), wait));
   });
 }
