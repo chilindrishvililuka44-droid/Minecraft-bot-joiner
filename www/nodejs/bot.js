@@ -6,6 +6,7 @@
 const { channel } = require('bridge');
 const mineflayer = require('mineflayer');
 const mcData = require('minecraft-data');
+const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
 
 const logBuf = [];
 function log(msg, level = 'info') {
@@ -90,6 +91,7 @@ function spawnBot(r, name, attempt = 0) {
   let bot;
   try {
     bot = mineflayer.createBot({ host: cfg.host, port: cfg.port, username: name, version: cfg.version, auth: 'offline' });
+    bot.loadPlugin(pathfinder);
   } catch (e) {
     log(`Can't start bots: ${e.message}`, 'error');
     if (run === r) stop();
@@ -104,6 +106,27 @@ function spawnBot(r, name, attempt = 0) {
     log(`${name} joined`, 'ok');
     pushState();
     if (cfg.afk) afk = startAfk(bot);
+    bot.pathfinder.setMovements(new Movements(bot));
+  });
+  bot.on('entitySpawn', (entity) => {
+    // Lets a pending #follow latch on the moment that player comes within the server's view distance,
+    // instead of failing once just because they weren't nearby yet when the command was issued.
+    if (entry.followWaiting && entity.type === 'player' && entity.username === entry.followWaiting) {
+      entry.followWaiting = null;
+      bot.pathfinder.setGoal(new goals.GoalFollow(entity, 2), true);
+      log(`${name} spotted ${entity.username} and is now following.`, 'ok');
+    }
+  });
+  bot.on('goal_reached', () => {
+    if (!entry.mineTarget) return;
+    const block = bot.blockAt(entry.mineTarget);
+    entry.mineTarget = null;
+    if (block && block.diggable) {
+      bot.dig(block).then(
+        () => log(`${name} mined the block.`, 'ok'),
+        (e) => log(`${name} couldn't mine it: ${e.message}`, 'warn')
+      );
+    }
   });
   bot.on('kicked', (reason) => {
     const text = kickText(reason);
@@ -187,6 +210,65 @@ function sendChat(message) {
   log(sent ? `Sent chat as ${sent} bot${sent > 1 ? 's' : ''}: ${message}` : 'No bots online to send chat.', sent ? 'ok' : 'warn');
 }
 
+// "#goto x y z", "#follow <player>", "#mine <block>", "#stop"/"#cancel" — Baritone-style pathfinding,
+// aimed at one named bot instead of broadcast like regular chat.
+function runCommand(botName, message) {
+  const entry = run && run.bots.get(botName);
+  if (!entry || entry.status !== 'online' || !entry.bot) {
+    return log(`No online bot named "${botName || ''}" to run a command on.`, 'warn');
+  }
+  const bot = entry.bot;
+  const [cmd, ...args] = message.slice(1).trim().split(/\s+/);
+  switch ((cmd || '').toLowerCase()) {
+    case 'goto': {
+      const [x, y, z] = args.map(Number);
+      if ([x, y, z].some(Number.isNaN)) return log('Usage: #goto x y z', 'warn');
+      entry.mineTarget = null;
+      entry.followWaiting = null;
+      bot.pathfinder.setGoal(new goals.GoalBlock(x, y, z));
+      log(`${botName} is heading to ${x} ${y} ${z}.`, 'ok');
+      break;
+    }
+    case 'follow': {
+      const player = args.join(' ');
+      entry.mineTarget = null;
+      const target = bot.players[player] && bot.players[player].entity;
+      if (target) {
+        entry.followWaiting = null;
+        bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true);
+        log(`${botName} is following ${player}.`, 'ok');
+      } else {
+        // Out of view distance right now — latch on automatically once they come into range (see entitySpawn above).
+        entry.followWaiting = player;
+        log(`${botName} can't see "${player}" right now; will follow as soon as they're in range.`, 'warn');
+      }
+      break;
+    }
+    case 'mine': {
+      const blockName = args.join(' ');
+      const blockType = bot.registry.blocksByName[blockName];
+      if (!blockType) return log(`"${blockName}" isn't a known block name.`, 'warn');
+      const block = bot.findBlock({ matching: blockType.id, maxDistance: 64 });
+      if (!block) return log(`${botName} can't find any ${blockName} nearby.`, 'warn');
+      entry.mineTarget = block.position;
+      entry.followWaiting = null;
+      bot.pathfinder.setGoal(new goals.GoalGetToBlock(block.position.x, block.position.y, block.position.z));
+      log(`${botName} is heading to mine ${blockName}.`, 'ok');
+      break;
+    }
+    case 'stop':
+    case 'cancel':
+      entry.mineTarget = null;
+      entry.followWaiting = null;
+      bot.pathfinder.setGoal(null);
+      bot.stopDigging();
+      log(`${botName} stopped.`);
+      break;
+    default:
+      log(`Unknown command: #${cmd || ''}`, 'warn');
+  }
+}
+
 // ---------- settings validation ----------
 // Returns a settings object, or a string describing what to fix.
 function parseCfg(b) {
@@ -223,6 +305,10 @@ channel.on('start', (cfgInput) => {
 });
 
 channel.on('stop', () => stop());
-channel.on('chat', (message) => sendChat(message));
+channel.on('chat', (message, botName) => {
+  message = String(message || '').trim();
+  if (message.startsWith('#')) runCommand(botName, message);
+  else sendChat(message);
+});
 
 log('Bot Joiner is ready.');

@@ -87,6 +87,7 @@ input[type=range]{width:100%;accent-color:var(--lamp);margin:0}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 
 .chat-row{display:flex;gap:10px}
+.chat-row select{width:120px}
 .chat-row input{flex:1}
 .chat-row button{width:96px}
 
@@ -195,7 +196,10 @@ input[type=range]{width:100%;accent-color:var(--lamp);margin:0}
     </ul>
 
     <form class="chat-row" id="chatForm">
-      <input type="text" id="chatMsg" maxlength="256" placeholder="Say something in-game&hellip;" autocomplete="off" aria-label="Chat message" disabled>
+      <select id="chatTarget" aria-label="Target bot" disabled>
+        <option value="">All bots (chat only)</option>
+      </select>
+      <input type="text" id="chatMsg" maxlength="256" placeholder="Say something, or #goto x y z / #follow name / #mine block / #stop" autocomplete="off" aria-label="Chat message" disabled>
       <button type="submit" class="btn go" id="chatSend" disabled>Send</button>
     </form>
 
@@ -294,7 +298,12 @@ function render() {
   b.textContent = state.running ? 'Stop all bots' : 'Start bots';
   b.className = 'btn ' + (state.running ? 'stop' : 'go');
   $('fields').disabled = state.running;
-  $('chatMsg').disabled = $('chatSend').disabled = !state.running;
+  $('chatMsg').disabled = $('chatSend').disabled = $('chatTarget').disabled = !state.running;
+  const sel = $('chatTarget');
+  const onlineNames = state.bots.filter((x) => x.status === 'online').map((x) => x.name);
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">All bots (chat only)</option>' + onlineNames.map((n) => `<option value="${n}">${n}</option>`).join('');
+  if (onlineNames.includes(cur)) sel.value = cur;
 }
 
 function addLog(e) {
@@ -336,7 +345,7 @@ $('chatForm').addEventListener('submit', (ev) => {
   const msg = $('chatMsg').value.trim();
   if (!msg) return;
   $('chatMsg').value = '';
-  send('chat', [msg]);
+  send('chat', [msg, $('chatTarget').value]);
 });
 
 if (!Nodejs) {

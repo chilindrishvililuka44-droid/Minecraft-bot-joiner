@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "mineflayer": "^4.39.1",
-    "minecraft-data": "^3.120.0"
+    "minecraft-data": "^3.120.0",
+    "mineflayer-pathfinder": "^2.4.5"
   }
 }

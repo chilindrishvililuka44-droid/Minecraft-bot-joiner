@@ -14,7 +14,8 @@
     "node": ">=18"
   },
   "dependencies": {
-    "mineflayer": "^4.0.0"
+    "mineflayer": "^4.0.0",
+    "mineflayer-pathfinder": "^2.4.5"
   },
   "license": "MIT",
   "devDependencies": {
