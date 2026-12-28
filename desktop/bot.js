@@ -27,6 +27,7 @@ const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
 
 const PORT = 47831;
 const MAX_BOTS = 100;
+const MAX_RECONNECT_ATTEMPTS = 2; // give up on a bot after this many failed joins; bots that got in stay connected
 const PAGE = fs.readFileSync(path.join(__dirname, 'ui.html'));
 
 // Release versions mineflayer can speak (1.8 and newer), newest first.
@@ -164,7 +165,8 @@ function spawnBot(r, name, attempt = 0) {
     clearInterval(afk);
     if (r.stopping) return;
     log(`${name} disconnected${reason ? ` (${reason})` : ''}`);
-    if (!cfg.reconnect) {
+    if (!cfg.reconnect || attempt >= MAX_RECONNECT_ATTEMPTS - 1) {
+      if (cfg.reconnect) log(`${name} gave up after ${attempt + 1} failed attempts.`, 'warn');
       entry.status = 'offline';
       pushState();
       return checkDone(r);

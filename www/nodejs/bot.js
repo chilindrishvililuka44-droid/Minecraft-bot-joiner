@@ -23,6 +23,7 @@ process.on('uncaughtException', (e) => log(`Unexpected error: ${(e && e.message)
 process.on('unhandledRejection', (e) => log(`Unexpected error: ${(e && e.message) || e}`, 'error'));
 
 const MAX_BOTS = 100;
+const MAX_RECONNECT_ATTEMPTS = 2; // give up on a bot after this many failed joins; bots that got in stay connected
 
 // Release versions mineflayer can speak (1.8 and newer), newest first.
 const VERSIONS = mcData.supportedVersions.pc
@@ -148,7 +149,8 @@ function spawnBot(r, name, attempt = 0) {
     clearInterval(afk);
     if (r.stopping) return;
     log(`${name} disconnected${reason ? ` (${reason})` : ''}`);
-    if (!cfg.reconnect) {
+    if (!cfg.reconnect || attempt >= MAX_RECONNECT_ATTEMPTS - 1) {
+      if (cfg.reconnect) log(`${name} gave up after ${attempt + 1} failed attempts.`, 'warn');
       entry.status = 'offline';
       pushState();
       return checkDone(r);
