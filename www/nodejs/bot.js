@@ -136,6 +136,14 @@ function spawnBot(r, name, attempt = 0) {
     log(`${name} was kicked: ${text}`, 'warn');
   });
   bot.on('error', (err) => log(`${name}: ${err.message}`, 'error'));
+  bot.on('chat', (username, message) => {
+    if (username === bot.username) return; // don't echo what our own bots just said
+    // Every online bot hears the same message, so only one of them (the "reporter") logs it,
+    // falling over to another online bot if the current reporter drops off.
+    const reporter = r.bots.get(r.chatReporter);
+    if (!reporter || reporter.status !== 'online') r.chatReporter = name;
+    if (r.chatReporter === name) log(`<${username}> ${message}`, 'chat');
+  });
   bot.on('end', (reason) => {
     clearInterval(afk);
     if (r.stopping) return;
@@ -166,7 +174,7 @@ function checkDone(r) {
 }
 
 function start(cfg) {
-  const r = { cfg, bots: new Map(), timers: [], names: new Set(), stopping: false };
+  const r = { cfg, bots: new Map(), timers: [], names: new Set(), stopping: false, chatReporter: null };
   run = r;
   log(`Joining ${cfg.host}:${cfg.port} with ${cfg.count} bot${cfg.count > 1 ? 's' : ''}, one every ${cfg.delay} ms`);
   for (let i = 0; i < cfg.count; i++) {
