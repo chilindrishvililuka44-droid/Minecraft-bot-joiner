@@ -52,10 +52,39 @@ const pushState = () => {
 };
 
 // ---------- bots ----------
+// Newer protocol versions (1.20.3+) can send the kick reason as an NBT tag tree
+// ({"type":"compound","value":{...}}) instead of plain chat-component JSON; unwrap it first.
+function unwrapNbt(node) {
+  if (!node || typeof node !== 'object' || !('type' in node) || !('value' in node)) return node;
+  const { type, value } = node;
+  if (type === 'compound') {
+    const out = {};
+    for (const k in value) out[k] = unwrapNbt(value[k]);
+    return out;
+  }
+  if (type === 'list') {
+    const items = value && value.value;
+    // each item is only the inner value of a tag of value.type, not a full {type,value} node - rewrap it first
+    return Array.isArray(items) ? items.map((item) => unwrapNbt({ type: value.type, value: item })) : [];
+  }
+  return value; // string, byte, int, etc.
+}
+
 function kickText(reason) {
   try {
-    const j = typeof reason === 'string' ? JSON.parse(reason) : reason;
-    const f = (c) => (typeof c === 'string' ? c : (c.text || c.translate || '') + (c.extra || []).map(f).join(''));
+    let j = typeof reason === 'string' ? JSON.parse(reason) : reason;
+    if (j && typeof j === 'object' && 'type' in j && 'value' in j) j = unwrapNbt(j);
+    const f = (c) => {
+      if (typeof c === 'string') return c;
+      if (!c || typeof c !== 'object') return '';
+      const extra = (c.extra || []).map(f).join('');
+      if (c.text != null) return c.text + extra;
+      if (c.translate != null) return c.translate + extra;
+      // some NBT components store a bare string under one unexpected/empty key, with no other fields
+      const keys = Object.keys(c);
+      if (keys.length === 1 && typeof c[keys[0]] === 'string') return c[keys[0]] + extra;
+      return extra;
+    };
     return f(j) || JSON.stringify(j);
   } catch (_) {
     return String(reason);
